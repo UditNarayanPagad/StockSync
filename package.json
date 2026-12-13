@@ -1,0 +1,33 @@
+{
+  "name": "stocksync",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k \"tsx watch server/main.ts\" \"vite client\"",
+    "test": "tsx --test server/*.test.ts",
+    "build": "tsc && vite build client",
+    "start": "node dist/server/main.js",
+    "demo": "npm run build && node dist/server/demo.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "helmet": "^9.0.0",
+    "lucide-react": "^1.91.0",
+    "mongoose": "^9.13.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "concurrently": "^9.2.5",
+    "mongodb-memory-server-core": "^10.4.3",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  }
+}
