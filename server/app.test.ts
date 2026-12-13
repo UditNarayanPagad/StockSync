@@ -65,7 +65,7 @@ test("authenticated inventory lifecycle", async (t) => {
   );
   for (const kind of ["Customer", "Supplier"])
     await post("entries", { kind, name: "North" });
-  async function create(kind: string, units: number) {
+  async function create(kind: "Purchase" | "Sale" | "Transfer", units: number) {
     await post("orders", {
       kind,
       warehouse: "Delhi",
