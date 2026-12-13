@@ -259,6 +259,11 @@ function App() {
         set(undefined);
         show(undefined);
         go("Overview");
+        staff([]);
+        audit([]);
+        search("");
+        filter("");
+        toggle(false);
       } else fail(String(e));
     }
   }
@@ -827,13 +832,133 @@ function App() {
           ])}
       />
     );
-  function download() {
-    const csv = Papa.unparse(
-      Array.from(document.querySelectorAll("main tr"), (r) =>
-        Array.from(r.children)
-          .filter((c) => !c.querySelector("button"))
-          .map((c) => c.textContent),
+  function alerts() {
+    const rows = stock
+      .map((i) => {
+        const shipped = orders
+          .filter(
+            (d) =>
+              d.kind === "Sale" &&
+              d.status === "Delivered" &&
+              d.warehouse === i.warehouse &&
+              Date.now() - Number(new Date(d.createdAt)) <= 30 * 86400000,
+          )
+          .flatMap((d) => d.lines)
+          .filter((l) => l.sku === i.sku)
+          .reduce((s, l) => s + l.units, 0);
+        const target = i.minimum + Math.ceil((shipped * 7) / 30);
+        return { i, target };
+      })
+      .filter(({ i, target }) => available(i) <= target);
+    show({
+      title: "Notifications",
+      fields: (
+        <>
+          <h3>Stock to review</h3>
+          <small>
+            Target includes minimum stock plus seven days of demand from visible
+            delivered orders over the last 30 days.
+          </small>
+          <Table
+            columns="SKU|Location|Free|Target"
+            rows={rows.map(({ i, target }) => [
+              i.sku,
+              i.warehouse,
+              available(i),
+              target,
+            ])}
+          />
+          <h3>Open orders</h3>
+          <Table
+            columns="Type|Partner|Status"
+            rows={orders
+              .filter(
+                (d) =>
+                  ![
+                    "Completed",
+                    "Cancelled",
+                    "Delivered",
+                    "Returned",
+                    "Rejected",
+                  ].includes(d.status),
+              )
+              .map((d) => [d.kind, d.partner, d.status])}
+          />
+        </>
       ),
+    });
+  }
+  function bulk() {
+    show({
+      title: "Import inventory",
+      fields: (
+        <>
+          <small>
+            Choose a CSV with headers name, sku, category, warehouse, quantity,
+            minimum, cost, price. Up to 200 new rows. Selecting a file imports
+            it immediately.
+          </small>
+          <input
+            type="file"
+            accept=".csv"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              if (file.size > 120000) return fail("CSV too large");
+              const parsed = Papa.parse<Record<string, string>>(
+                await file.text(),
+                {
+                  header: true,
+                  skipEmptyLines: true,
+                  transformHeader: (h) => h.trim(),
+                },
+              );
+              if (parsed.errors.length) return fail("Invalid CSV");
+              await run(
+                "inventory",
+                parsed.data.map((r) => ({
+                  ...r,
+                  quantity: Number(r.quantity),
+                  minimum: Number(r.minimum),
+                  cost: Number(r.cost),
+                  price: Number(r.price),
+                })),
+              );
+            }}
+          />
+        </>
+      ),
+    });
+  }
+  function download() {
+    const csv = Papa.unparse<unknown>(
+      tab === "Inventory" && manage
+        ? items.map(
+            ({
+              name,
+              sku,
+              category,
+              warehouse,
+              quantity,
+              minimum,
+              cost,
+              price,
+            }) => ({
+              name,
+              sku,
+              category,
+              warehouse,
+              quantity,
+              minimum,
+              cost,
+              price,
+            }),
+          )
+        : Array.from(document.querySelectorAll("main tr"), (r) =>
+            Array.from(r.children)
+              .filter((c) => !c.querySelector("button"))
+              .map((c) => c.textContent),
+          ),
       { escapeFormulae: true },
     );
     const a = document.createElement("a");
@@ -859,6 +984,26 @@ function App() {
               </button>
             ),
         )}
+        <button
+          onClick={() =>
+            open(
+              "Change password",
+              "password",
+              <>
+                {field("current", "Current password", "", "password")}
+                {field(
+                  "password",
+                  "New password · sign in again",
+                  "",
+                  "password",
+                )}
+              </>,
+            )
+          }
+        >
+          <Shield size={18} />
+          Change password
+        </button>
         <button onClick={() => run("logout", {})}>
           <LogOut size={18} />
           Sign out
@@ -880,7 +1025,7 @@ function App() {
           <button title="Refresh" onClick={refresh}>
             <RefreshCw size={17} />
           </button>
-          <button title="Restock alerts" onClick={() => navigate("Overview")}>
+          <button title="Restock alerts" onClick={alerts}>
             <Bell size={17} />
             {stock.filter((i) => available(i) <= i.minimum).length}
           </button>
@@ -903,6 +1048,9 @@ function App() {
             <Download size={16} />
             CSV
           </button>
+          {tab === "Inventory" && manage && (
+            <button onClick={bulk}>Import CSV</button>
+          )}
           {add}
         </section>
         {!modal && <em>{error}</em>}

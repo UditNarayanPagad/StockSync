@@ -145,3 +145,29 @@ auth.post("/employees/:id", allow(), async (req, res) => {
 auth.get("/logs", allow(), async (_, res) =>
   res.json(await Log.find().sort({ _id: -1 }).limit(500)),
 );
+auth.post(
+  "/password",
+  rateLimit({ windowMs: 60000, limit: 6 }),
+  async (req, res) => {
+    const { email } = res.locals.user;
+    const { password } = credentials.parse({
+      email,
+      password: req.body.password,
+    });
+    const user = await User.findOne({ email }).select("+hash");
+    if (
+      !user ||
+      !(await bcrypt.compare(z.string().parse(req.body.current), user.hash))
+    )
+      return res.status(403).json({ error: "Current password is incorrect" });
+    user.hash = await bcrypt.hash(password, 12);
+    user.session = undefined;
+    await user.save();
+    await Log.create({
+      actor: email,
+      event: "Password changed",
+      detail: email,
+    });
+    res.clearCookie("token").json({});
+  },
+);
