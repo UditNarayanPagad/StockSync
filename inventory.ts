@@ -1,22 +1,49 @@
 import { z } from "zod";
-export const warehouses = ["Mumbai", "Delhi", "Bengaluru"] as const;
+export const label = z.string().trim().min(1).max(80);
 const count = z.int().min(0).max(1000000);
-export const product = z.strictObject({
-  name: z.string().trim().min(1).max(80),
+const price = z
+  .number()
+  .min(0)
+  .max(1000000)
+  .transform((n) => Math.round(n * 100) / 100);
+export const product = z.object({
+  name: label,
   sku: z
     .string()
     .trim()
     .toUpperCase()
     .regex(/^[A-Z0-9_-]{1,32}$/),
-  warehouse: z.enum(warehouses),
+  warehouse: label,
   quantity: count,
   minimum: count,
+  category: label.default("General"),
+  cost: price.default(0),
+  price: price.default(0),
 });
-export type Item = z.infer<typeof product> & { _id: string };
-export const adjustment = z.strictObject({
-  delta: z
-    .int()
-    .min(-1000000)
-    .max(1000000)
-    .refine((n) => n !== 0),
+export const kinds = ["Purchase", "Sale", "Transfer"] as const;
+export const order = z.object({
+  kind: z.enum(kinds),
+  partner: label,
+  warehouse: label,
+  lines: z
+    .array(
+      z.object({ sku: label, units: count.min(1), rate: price.default(0) }),
+    )
+    .min(1)
+    .max(50),
+  tax: z.number().min(0).max(100).default(0),
+  discount: z.number().min(0).max(100).default(0),
 });
+export const directory = z.object({
+  kind: z.enum(["Supplier", "Customer", "Warehouse"]),
+  name: label,
+  contact: z.string().max(150).default(""),
+});
+export type Product = z.output<typeof product>;
+export type Order = z.output<typeof order> & {
+  status: string;
+  paid: boolean;
+  createdAt: Date;
+  received: number[];
+  creator: string;
+};
