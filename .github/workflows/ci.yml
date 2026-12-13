@@ -1,0 +1,26 @@
+name: StockSync
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      MONGOMS_DISTRO: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npx playwright install chromium
+      - name: Browser smoke test
+        run: |
+          node dist/server/demo.js &
+          curl --retry 20 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1:3000/health
+          node tests/demo.mjs
+      - run: docker build -t stocksync .
