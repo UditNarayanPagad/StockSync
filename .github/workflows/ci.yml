@@ -21,6 +21,20 @@ jobs:
       - name: Browser smoke test
         run: |
           node dist/server/demo.js &
-          curl --retry 20 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1:3000/health
+          curl --retry 20 --retry-delay 2 --retry-all-errors -fsS http://127.0.0.1:3000/health
           node tests/demo.mjs
       - run: docker build -t stocksync .
+      - name: Verify Compose replica set and persistent API
+        run: |
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export ADMIN_PASSWORD="$(openssl rand -hex 18)"
+          export ADMIN_EMAIL=ci@example.com
+          docker tag stocksync stocksync-app
+          docker compose -p stocksync up --no-build -d
+          base=http://127.0.0.1:3100
+          curl --retry 30 --retry-delay 2 --retry-all-errors -fsS "$base/health"
+          curl -fsS -c "$RUNNER_TEMP/session" --json "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}" "$base/api/login"
+          curl -fsS -b "$RUNNER_TEMP/session" --json '{"sku":"TEST","name":"Sample","warehouse":"Delhi","quantity":1,"minimum":0}' "$base/api/inventory"
+          docker compose -p stocksync restart app
+          curl --retry 20 --retry-delay 2 --retry-all-errors -fsS "$base/health"
+          curl -fsS -b "$RUNNER_TEMP/session" "$base/api/inventory" | grep -q '"TEST"'
